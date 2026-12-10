@@ -1,0 +1,105 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'lnamaharjan23@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidSubmissionShape(data) {
+      return data.keys().hasAll(['authorUid', 'authorName', 'mode', 'ward', 'topic', 'message', 'createdAt'])
+        && data.keys().hasOnly(['authorUid', 'authorName', 'mode', 'ward', 'topic', 'message', 'createdAt'])
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80
+        && data.mode is string && (data.mode == 'Volunteer' || data.mode == 'Feedback')
+        && data.ward is string && data.ward.size() >= 6 && data.ward.size() <= 7 && data.ward.matches('^Ward ([1-9]|1[0-5])$')
+        && data.topic is string && data.topic.size() >= 3 && data.topic.size() <= 40
+        && data.message is string && data.message.size() >= 10 && data.message.size() <= 1000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSubmissionCreate(data) {
+      return isValidSubmissionShape(data)
+        && data.authorUid == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    function isValidSubmissionUpdate(data, oldData) {
+      return isValidSubmissionShape(data)
+        && data.authorUid == oldData.authorUid
+        && data.createdAt == oldData.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ward', 'topic', 'message', 'mode']);
+    }
+
+    function isValidContactCreate(data) {
+      return data.keys().hasAll(['authorUid', 'contactInfo', 'createdAt'])
+        && data.keys().hasOnly(['authorUid', 'contactInfo', 'createdAt'])
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.authorUid == request.auth.uid
+        && data.contactInfo is string && data.contactInfo.size() <= 120
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    // Civic Submissions collection
+    match /submissions/{submissionId} {
+      allow get: if isVerifiedUser() && isValidId(submissionId) && (existing().authorUid == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (existing().authorUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(submissionId) && isValidSubmissionCreate(incoming());
+      allow update: if isVerifiedUser() && isValidId(submissionId) && isValidSubmissionUpdate(incoming(), existing()) && (existing().authorUid == request.auth.uid || isAdmin());
+      allow delete: if isVerifiedUser() && isValidId(submissionId) && (existing().authorUid == request.auth.uid || isAdmin());
+
+      // PII-isolated private contact details subcollection
+      match /private/{docId} {
+        allow get: if isVerifiedUser() && isValidId(submissionId) && docId == 'contact' && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/submissions/$(submissionId)).data.authorUid == request.auth.uid
+        );
+        allow list: if false;
+        allow create: if isVerifiedUser() && isValidId(submissionId) && docId == 'contact'
+          && isValidContactCreate(incoming())
+          && existsAfter(/databases/$(database)/documents/submissions/$(submissionId))
+          && getAfter(/databases/$(database)/documents/submissions/$(submissionId)).data.authorUid == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+
+    // Admin registry (read-only by owner, managed via Firebase Console)
+    match /admins/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+      allow list, write: if false;
+    }
+
+    // Connection probe document
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+  }
+}

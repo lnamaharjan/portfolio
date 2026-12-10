@@ -1,0 +1,88 @@
+{
+  "entities": {
+    "CivicSubmission": {
+      "title": "CivicSubmission",
+      "description": "A resident ward feedback note or volunteer sign-up submitted for Chandragiri Municipality.",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the resident who submitted the entry."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Display name of the resident or volunteer."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["Volunteer", "Feedback"],
+          "description": "Type of civic participation entry."
+        },
+        "ward": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 7,
+          "pattern": "^Ward ([1-9]|1[0-5])$",
+          "description": "Chandragiri Municipality ward number (Ward 1 through Ward 15)."
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "description": "Policy focus or volunteer area of interest."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1000,
+          "description": "Ward priority, suggestion, or volunteer availability details."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        }
+      },
+      "required": ["authorUid", "authorName", "mode", "ward", "topic", "message", "createdAt"]
+    },
+    "CivicSubmissionContact": {
+      "title": "CivicSubmissionContact",
+      "description": "Private contact channel (phone, WhatsApp, or email) isolated from public submission documents.",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the submission owner."
+        },
+        "contactInfo": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Phone number, WhatsApp handle, or email address."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        }
+      },
+      "required": ["authorUid", "contactInfo", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/CivicSubmission" },
+      "description": "Stores ward feedback and volunteer submissions scoped by authorUid."
+    },
+    "/submissions/{submissionId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/CivicSubmissionContact" },
+      "description": "Stores isolated private contact details for each submission."
+    }
+  }
+}
